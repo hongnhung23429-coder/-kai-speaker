@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -19,3 +21,19 @@ jobs:
         with:
           name: KaiSpeaker-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as a Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/KaiSpeaker.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest /tmp/KaiSpeaker.apk --title "Kai Speaker (latest debug build)" --notes "Debug APK built from ${GITHUB_SHA}" --target "${GITHUB_SHA}"
+      - name: Commit APK to builds branch
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir /tmp/builds && cp /tmp/KaiSpeaker.apk /tmp/builds/
+          cd /tmp/builds && git init -q -b builds
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add KaiSpeaker.apk && git commit -q -m "Kai Speaker APK ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" builds
